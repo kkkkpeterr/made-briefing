@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600&display=swap" />
 <style>
 /* ============================================================
    메이드빌딩 고객 브리핑 v1 — 디자인 시스템
@@ -2610,7 +2610,7 @@ const SAMPLE_BRIEFINGS = [
       document.documentElement.dataset.theme = state.theme;
       $$('.tbtn').forEach(x => x.setAttribute('aria-pressed', x.dataset.theme === state.theme ? 'true' : 'false'));
       save();
-      requestAnimationFrame(drawCharts);
+      requestAnimationFrame(() => drawCharts());
       return;
     }
     if (act === 'present') { togglePresent(); return; }
@@ -2713,7 +2713,8 @@ const SAMPLE_BRIEFINGS = [
       badge.textContent = on ? '가정 적용 중 (저장 안 함)' : '층별 계약값 기준';
       badge.className = 'sim-badge' + (on ? '' : ' off');
     }
-    drawCharts();
+    drawCharts(c);
+    return c;
   }
 
   /* ---------------- 차트 (보고서형: 직각 막대 · 직접 라벨 · 절제된 선) ---------------- */
@@ -2756,9 +2757,11 @@ const SAMPLE_BRIEFINGS = [
   const CMUT = 'var(--muted)';
 
   let chartW = null;
-  function drawCharts() {
+  /* cPre를 넘기면 그 계산 결과를 그대로 쓴다 — 슬라이더를 만질 때 compute()를 두 번 돌리지 않도록.
+     rAF·setTimeout 핸들러로 직접 넘길 때 들어오는 숫자(타임스탬프)는 무시하고 다시 계산한다. */
+  function drawCharts(cPre) {
     const b = activeBriefing();
-    const c = compute(b);
+    const c = (cPre && typeof cPre === 'object') ? cPre : compute(b);
     const g = $('#chartRange'); if (g) drawRange(g, b, c, { budget: true, h: 176 });
     const yl = $('#chartYield'); if (yl) drawYieldBars(yl, b, c);
     const bar = $('#chartBar'); if (bar) drawBarH(bar, b, c);
@@ -3055,7 +3058,7 @@ const SAMPLE_BRIEFINGS = [
     $('#app').innerHTML = viewMain(b, c);
     const ss = $('#saveState'); if (ss) setSaveState(storageOK);
     applyPresentation();
-    requestAnimationFrame(drawCharts);
+    requestAnimationFrame(() => drawCharts(c));
   }
 
   /* ---------------- 프레젠테이션 ---------------- */
@@ -3112,15 +3115,33 @@ const SAMPLE_BRIEFINGS = [
   });
 
   /* ---------------- 인쇄 ---------------- */
+  /* 인쇄용으로 펼친 details는 표시(속성)를 남겨 두었다가 인쇄가 끝나면(취소 포함) 닫는다.
+     원래 펼쳐져 있던 것은 건드리지 않으므로 인쇄 후 화면이 달라지지 않는다. */
+  function expandDetailsForPrint() {
+    $$('details').forEach(d => {
+      if (d.open) return;
+      d.open = true;
+      d.setAttribute('data-print-open', '');
+    });
+  }
+  function restoreDetailsAfterPrint() {
+    $$('details[data-print-open]').forEach(d => {
+      d.open = false;
+      d.removeAttribute('data-print-open');
+    });
+  }
   function doPrint() {
-    $$('details').forEach(d => { d.open = true; });
+    expandDetailsForPrint();
     setTimeout(() => window.print(), 60);
   }
   window.addEventListener('beforeprint', () => {
-    $$('details').forEach(d => { d.open = true; });
+    expandDetailsForPrint();
     chartW = 700; drawCharts();
   });
-  window.addEventListener('afterprint', () => { chartW = null; drawCharts(); });
+  window.addEventListener('afterprint', () => {
+    restoreDetailsAfterPrint();
+    chartW = null; drawCharts();
+  });
 
   /* ---------------- 모달 ---------------- */
   function openModal() {
@@ -3382,7 +3403,7 @@ const SAMPLE_BRIEFINGS = [
   let resizeT = null;
   window.addEventListener('resize', () => {
     clearTimeout(resizeT);
-    resizeT = setTimeout(drawCharts, 130);
+    resizeT = setTimeout(() => drawCharts(), 130);
   });
   document.addEventListener('DOMContentLoaded', () => {
     state = loadState();
